@@ -6,12 +6,31 @@ const SCENE_WIDTH = 960;
 const SCENE_HEIGHT = 540;
 const ASPECT_RATIO = SCENE_WIDTH / SCENE_HEIGHT;
 
+// Tile grid configuration
+const GRID_CONFIG = {
+  rows: 6,
+  cols: 8,
+  tileSize: 56,
+  gap: 10,
+  cornerRadius: 8,
+};
+
+const TILE_COLORS = [
+  "#38bdf8", // sky blue
+  "#a855f7", // violet
+  "#ec4899", // pink
+  "#f59e0b", // amber
+  "#10b981", // emerald
+  "#6366f1", // indigo
+];
+
 const gameState = {
   sceneWidth: SCENE_WIDTH,
   sceneHeight: SCENE_HEIGHT,
   scale: 1,
   lastTime: 0,
   isRunning: false,
+  tiles: [],
 };
 
 function configureCanvas() {
@@ -40,6 +59,34 @@ function configureCanvas() {
   gameState.scale = displayWidth / SCENE_WIDTH;
 }
 
+function createTileGrid() {
+  const { rows, cols, tileSize, gap } = GRID_CONFIG;
+  const totalWidth = cols * tileSize + (cols - 1) * gap;
+  const totalHeight = rows * tileSize + (rows - 1) * gap;
+  const startX = (SCENE_WIDTH - totalWidth) / 2;
+  const startY = (SCENE_HEIGHT - totalHeight) / 2;
+
+  const tiles = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = startX + col * (tileSize + gap);
+      const y = startY + row * (tileSize + gap);
+      const color = TILE_COLORS[(row + col) % TILE_COLORS.length];
+
+      tiles.push({
+        row,
+        col,
+        x,
+        y,
+        size: tileSize,
+        color,
+      });
+    }
+  }
+
+  gameState.tiles = tiles;
+}
+
 function drawBackgroundGrid() {
   const gridSize = 40;
 
@@ -62,15 +109,22 @@ function drawBackgroundGrid() {
     ctx.lineTo(SCENE_WIDTH, y);
     ctx.stroke();
   }
+}
 
-  // Center coordinate axes
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
-  ctx.beginPath();
-  ctx.moveTo(SCENE_WIDTH / 2, 0);
-  ctx.lineTo(SCENE_WIDTH / 2, SCENE_HEIGHT);
-  ctx.moveTo(0, SCENE_HEIGHT / 2);
-  ctx.lineTo(SCENE_WIDTH, SCENE_HEIGHT / 2);
-  ctx.stroke();
+function drawTileGrid() {
+  const radius = GRID_CONFIG.cornerRadius;
+
+  for (const tile of gameState.tiles) {
+    ctx.beginPath();
+    ctx.roundRect(tile.x, tile.y, tile.size, tile.size, radius);
+    ctx.fillStyle = tile.color;
+    ctx.fill();
+
+    // Clear boundary around each tile
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.stroke();
+  }
 }
 
 function update(deltaTime) {
@@ -80,16 +134,7 @@ function update(deltaTime) {
 
 function render() {
   drawBackgroundGrid();
-
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(
-    `Beat Painter — Scene (${SCENE_WIDTH} × ${SCENE_HEIGHT})`,
-    SCENE_WIDTH / 2,
-    SCENE_HEIGHT / 2
-  );
+  drawTileGrid();
 }
 
 function gameLoop(timestamp) {
@@ -106,6 +151,7 @@ function gameLoop(timestamp) {
 
 function initGame() {
   configureCanvas();
+  createTileGrid();
   window.addEventListener("resize", () => {
     configureCanvas();
     render();
