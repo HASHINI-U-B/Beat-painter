@@ -31,6 +31,7 @@ const gameState = {
   lastTime: 0,
   isRunning: false,
   tiles: [],
+  selectedTile: null,
 };
 
 function configureCanvas() {
@@ -80,11 +81,36 @@ function createTileGrid() {
         y,
         size: tileSize,
         color,
+        painted: false,
       });
     }
   }
 
   gameState.tiles = tiles;
+}
+
+function getSceneCoordinates(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((clientX - rect.left) / rect.width) * SCENE_WIDTH,
+    y: ((clientY - rect.top) / rect.height) * SCENE_HEIGHT,
+  };
+}
+
+function handlePointerDown(event) {
+  const { x, y } = getSceneCoordinates(event.clientX, event.clientY);
+
+  for (const tile of gameState.tiles) {
+    const insideX = x >= tile.x && x <= tile.x + tile.size;
+    const insideY = y >= tile.y && y <= tile.y + tile.size;
+
+    if (insideX && insideY) {
+      tile.painted = !tile.painted;
+      gameState.selectedTile = tile;
+      render();
+      break;
+    }
+  }
 }
 
 function drawBackgroundGrid() {
@@ -115,15 +141,26 @@ function drawTileGrid() {
   const radius = GRID_CONFIG.cornerRadius;
 
   for (const tile of gameState.tiles) {
+    ctx.save();
     ctx.beginPath();
     ctx.roundRect(tile.x, tile.y, tile.size, tile.size, radius);
-    ctx.fillStyle = tile.color;
-    ctx.fill();
 
-    // Clear boundary around each tile
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    if (tile.painted) {
+      ctx.fillStyle = tile.color;
+      ctx.shadowColor = tile.color;
+      ctx.shadowBlur = 14;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#ffffff";
+    } else {
+      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = tile.color;
+    }
+
     ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -152,6 +189,8 @@ function gameLoop(timestamp) {
 function initGame() {
   configureCanvas();
   createTileGrid();
+
+  canvas.addEventListener("pointerdown", handlePointerDown);
   window.addEventListener("resize", () => {
     configureCanvas();
     render();
