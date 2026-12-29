@@ -81,6 +81,8 @@ const gameState = {
   patternComplete: false,
   successCount: 0,
   missCount: 0,
+  score: 0,
+  combo: 0,
   // Rhythm state
   beatTimer: 0,
   beatCount: 0,
@@ -263,23 +265,33 @@ function handlePointerDown(event) {
         tile.matched = true;
         gameState.currentStepIndex += 1;
         gameState.successCount += 1;
+        gameState.combo += 1;
+
+        const basePoints = timing.accuracy === "PERFECT" ? 100 : 50;
+        const comboBonus = (gameState.combo - 1) * (timing.accuracy === "PERFECT" ? 10 : 5);
+        let earned = basePoints + comboBonus;
+
         playPaintSound(true);
 
         if (gameState.currentStepIndex >= pattern.sequence.length) {
+          earned += 250;
           gameState.patternComplete = true;
-          gameState.feedbackText = "PATTERN COMPLETE! Tap for next";
+          gameState.feedbackText = `PATTERN COMPLETE! +${earned}`;
         } else {
-          gameState.feedbackText = `${timing.accuracy}!`;
+          gameState.feedbackText = `${timing.accuracy}! +${earned}`;
         }
+        gameState.score += earned;
         gameState.feedbackColor =
           timing.accuracy === "PERFECT" ? "#10b981" : "#38bdf8";
       } else if (!timing.onBeat) {
         gameState.missCount += 1;
+        gameState.combo = 0;
         playPaintSound(false);
         gameState.feedbackText = "MISS — Off Beat";
         gameState.feedbackColor = "#ef4444";
       } else {
         gameState.missCount += 1;
+        gameState.combo = 0;
         playPaintSound(false);
         gameState.feedbackText = `WRONG TILE — Tap #${gameState.currentStepIndex + 1}`;
         gameState.feedbackColor = "#ec4899";
@@ -322,12 +334,12 @@ function drawBeatIndicator() {
   const currentBeatInBar = gameState.beatCount % 4;
   const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
 
-  // Pattern name & step progress + timing stats
+  // Score, combo & pattern progress HUD
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "600 15px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `${pattern.name}: ${gameState.currentStepIndex} / ${pattern.sequence.length}  |  Hits: ${gameState.successCount}  Miss: ${gameState.missCount}`,
+    `Score: ${gameState.score}  |  Combo: ${gameState.combo}x  |  Hits: ${gameState.successCount}`,
     36,
     topY + 4
   );
