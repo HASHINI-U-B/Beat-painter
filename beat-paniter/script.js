@@ -27,7 +27,24 @@ const TILE_COLORS = [
 // Predefined ordered tile patterns
 const PATTERNS = [
   {
+    name: "Level 1: Training",
+    bpm: 80,
+    perfectWindow: 0.12,
+    goodWindow: 0.25,
+    hint: "Training Mode (No Time Limit): Tap the glowing tile on the beat!",
+    sequence: [
+      { row: 2, col: 3, color: "#38bdf8" },
+      { row: 2, col: 4, color: "#a855f7" },
+      { row: 3, col: 4, color: "#ec4899" },
+      { row: 3, col: 3, color: "#10b981" },
+    ],
+  },
+  {
     name: "Diagonal Wave",
+    bpm: 100,
+    perfectWindow: 0.08,
+    goodWindow: 0.16,
+    hint: "Follow the numbered sequence in time with the beat!",
     sequence: [
       { row: 0, col: 0, color: "#38bdf8" },
       { row: 1, col: 1, color: "#a855f7" },
@@ -39,6 +56,10 @@ const PATTERNS = [
   },
   {
     name: "Crossbeat",
+    bpm: 100,
+    perfectWindow: 0.08,
+    goodWindow: 0.16,
+    hint: "Follow the numbered sequence in time with the beat!",
     sequence: [
       { row: 2, col: 3, color: "#ec4899" },
       { row: 2, col: 4, color: "#ec4899" },
@@ -46,17 +67,6 @@ const PATTERNS = [
       { row: 3, col: 4, color: "#38bdf8" },
       { row: 1, col: 3, color: "#a855f7" },
       { row: 4, col: 4, color: "#10b981" },
-    ],
-  },
-  {
-    name: "Corner Pulse",
-    sequence: [
-      { row: 0, col: 0, color: "#f59e0b" },
-      { row: 0, col: 7, color: "#38bdf8" },
-      { row: 5, col: 7, color: "#ec4899" },
-      { row: 5, col: 0, color: "#10b981" },
-      { row: 2, col: 3, color: "#a855f7" },
-      { row: 3, col: 4, color: "#6366f1" },
     ],
   },
 ];
@@ -220,15 +230,25 @@ function getSceneCoordinates(clientX, clientY) {
   };
 }
 
+function getActivePattern() {
+  return PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
+}
+
+function getBeatInterval() {
+  return 60 / getActivePattern().bpm;
+}
+
 function evaluateBeatTiming() {
-  const distanceToNext = BEAT_INTERVAL - gameState.beatTimer;
+  const pattern = getActivePattern();
+  const beatInterval = getBeatInterval();
+  const distanceToNext = beatInterval - gameState.beatTimer;
   const distanceToPrev = gameState.beatTimer;
   const minDistance = Math.min(distanceToNext, distanceToPrev);
 
-  if (minDistance <= PERFECT_WINDOW) {
+  if (minDistance <= pattern.perfectWindow) {
     return { onBeat: true, accuracy: "PERFECT" };
   }
-  if (minDistance <= GOOD_WINDOW) {
+  if (minDistance <= pattern.goodWindow) {
     return { onBeat: true, accuracy: "GOOD" };
   }
   return { onBeat: false, accuracy: "MISS" };
@@ -365,13 +385,19 @@ function drawBeatIndicator() {
   // Timing progress bar under the beat dots
   const barWidth = 160;
   const barHeight = 4;
-  const progress = gameState.beatTimer / BEAT_INTERVAL;
+  const progress = gameState.beatTimer / getBeatInterval();
 
   ctx.fillStyle = "rgba(148, 163, 184, 0.2)";
   ctx.fillRect(centerX - barWidth / 2, topY + 18, barWidth, barHeight);
 
   ctx.fillStyle = "#38bdf8";
   ctx.fillRect(centerX - barWidth / 2, topY + 18, barWidth * progress, barHeight);
+
+  // Training / level hint
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(pattern.hint, centerX, SCENE_HEIGHT - 18);
 
   // Timing feedback label
   if (gameState.feedbackTimer > 0) {
@@ -443,10 +469,11 @@ function drawTileGrid() {
 }
 
 function update(deltaTime) {
+  const beatInterval = getBeatInterval();
   gameState.beatTimer += deltaTime;
 
-  if (gameState.beatTimer >= BEAT_INTERVAL) {
-    gameState.beatTimer -= BEAT_INTERVAL;
+  if (gameState.beatTimer >= beatInterval) {
+    gameState.beatTimer -= beatInterval;
     gameState.beatCount += 1;
     gameState.beatPulse = 1;
 
