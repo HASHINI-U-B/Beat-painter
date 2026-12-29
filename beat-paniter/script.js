@@ -865,7 +865,7 @@ function render() {
 function gameLoop(timestamp) {
   if (!gameState.isRunning) return;
 
-  const deltaTime = (timestamp - gameState.lastTime) / 1000;
+  const deltaTime = Math.min(0.1, (timestamp - gameState.lastTime) / 1000);
   gameState.lastTime = timestamp;
 
   update(deltaTime);
