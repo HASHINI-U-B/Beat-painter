@@ -115,6 +115,8 @@ const gameState = {
   patternComplete: false,
   successCount: 0,
   missCount: 0,
+  collisionCount: 0,
+  lastCollisionTimer: 0,
   score: 0,
   combo: 0,
   // Rhythm state
@@ -255,9 +257,45 @@ function loadPattern(patternIndex) {
   }
 }
 
-function isTileBlocked(row, col) {
-  return gameState.blockers.some(
-    (b) => Math.round(b.row) === row && Math.round(b.col) === col
+function getGridOrigin() {
+  const { tileSize, gap, rows, cols } = GRID_CONFIG;
+  const totalWidth = cols * tileSize + (cols - 1) * gap;
+  const totalHeight = rows * tileSize + (rows - 1) * gap;
+  return {
+    startX: (SCENE_WIDTH - totalWidth) / 2,
+    startY: (SCENE_HEIGHT - totalHeight) / 2 + 20,
+  };
+}
+
+function getBlockerBounds(blocker) {
+  const { tileSize, gap } = GRID_CONFIG;
+  const { startX, startY } = getGridOrigin();
+  return {
+    x: startX + blocker.col * (tileSize + gap),
+    y: startY + blocker.row * (tileSize + gap),
+    width: tileSize,
+    height: tileSize,
+  };
+}
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function isTileCollidingWithBlocker(tile) {
+  const tileRect = {
+    x: tile.x,
+    y: tile.y,
+    width: tile.size,
+    height: tile.size,
+  };
+  return gameState.blockers.some((blocker) =>
+    rectsOverlap(tileRect, getBlockerBounds(blocker))
   );
 }
 
@@ -323,11 +361,13 @@ function handlePointerDown(event) {
     const insideY = y >= tile.y && y <= tile.y + tile.size;
 
     if (insideX && insideY) {
-      if (isTileBlocked(tile.row, tile.col)) {
+      if (isTileCollidingWithBlocker(tile)) {
+        gameState.collisionCount += 1;
         gameState.missCount += 1;
         gameState.combo = 0;
+        gameState.lastCollisionTimer = 0.25;
         playPaintSound(false);
-        gameState.feedbackText = "BLOCKED! Wait for obstacle";
+        gameState.feedbackText = "COLLISION! Tile blocked";
         gameState.feedbackColor = "#ef4444";
         gameState.feedbackTimer = 0.75;
         render();
@@ -607,6 +647,13 @@ function update(deltaTime) {
 
   if (gameState.feedbackTimer > 0) {
     gameState.feedbackTimer = Math.max(0, gameState.feedbackTimer - deltaTime);
+  }
+
+  if (gameState.lastCollisionTimer > 0) {
+    gameState.lastCollisionTimer = Math.max(
+      0,
+      gameState.lastCollisionTimer - deltaTime
+    );
   }
 }
 
