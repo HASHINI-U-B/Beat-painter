@@ -31,6 +31,8 @@ const PATTERNS = [
     bpm: 80,
     perfectWindow: 0.12,
     goodWindow: 0.25,
+    timeLimit: null,
+    maxMisses: 10,
     hint: "Training Mode (No Time Limit): Tap the glowing tile on the beat!",
     sequence: [
       { row: 2, col: 3, color: "#38bdf8" },
@@ -44,6 +46,8 @@ const PATTERNS = [
     bpm: 136,
     perfectWindow: 0.05,
     goodWindow: 0.1,
+    timeLimit: 45,
+    maxMisses: 5,
     hasBlockers: true,
     requireRhythm: true,
     hint: "Level 2 (136 BPM): Tight timing! Maintain rhythm or lose a step.",
@@ -67,6 +71,8 @@ const PATTERNS = [
     bpm: 100,
     perfectWindow: 0.08,
     goodWindow: 0.16,
+    timeLimit: 45,
+    maxMisses: 5,
     hint: "Follow the numbered sequence in time with the beat!",
     sequence: [
       { row: 0, col: 0, color: "#38bdf8" },
@@ -113,6 +119,9 @@ const gameState = {
   currentPatternIndex: 0,
   currentStepIndex: 0,
   patternComplete: false,
+  gameOver: false,
+  loseReason: "",
+  levelMisses: 0,
   successCount: 0,
   missCount: 0,
   collisionCount: 0,
@@ -248,6 +257,9 @@ function loadPattern(patternIndex) {
   gameState.tiles = tiles;
   gameState.currentStepIndex = 0;
   gameState.patternComplete = false;
+  gameState.gameOver = false;
+  gameState.loseReason = "";
+  gameState.levelMisses = 0;
   gameState.elapsedTime = 0;
   gameState.gameStatus = "Playing";
 
@@ -348,6 +360,12 @@ function checkPatternCompletion() {
 function handlePointerDown(event) {
   initAudio();
 
+  if (gameState.gameOver) {
+    loadPattern(gameState.currentPatternIndex);
+    render();
+    return;
+  }
+
   if (gameState.patternComplete) {
     gameState.currentPatternIndex =
       (gameState.currentPatternIndex + 1) % PATTERNS.length;
@@ -368,12 +386,18 @@ function handlePointerDown(event) {
       if (isTileCollidingWithBlocker(tile)) {
         gameState.collisionCount += 1;
         gameState.missCount += 1;
+        gameState.levelMisses += 1;
         gameState.combo = 0;
         gameState.lastCollisionTimer = 0.25;
         playPaintSound(false);
         gameState.feedbackText = "COLLISION! Tile blocked";
         gameState.feedbackColor = "#ef4444";
         gameState.feedbackTimer = 0.75;
+        if (pattern.maxMisses && gameState.levelMisses >= pattern.maxMisses) {
+          gameState.gameOver = true;
+          gameState.gameStatus = "Game Over";
+          gameState.loseReason = "Too many misses!";
+        }
         render();
         break;
       }
@@ -411,6 +435,7 @@ function handlePointerDown(event) {
           timing.accuracy === "PERFECT" ? "#10b981" : "#38bdf8";
       } else if (!timing.onBeat) {
         gameState.missCount += 1;
+        gameState.levelMisses += 1;
         gameState.combo = 0;
         playPaintSound(false);
 
@@ -431,10 +456,21 @@ function handlePointerDown(event) {
         gameState.feedbackColor = "#ef4444";
       } else {
         gameState.missCount += 1;
+        gameState.levelMisses += 1;
         gameState.combo = 0;
         playPaintSound(false);
         gameState.feedbackText = `WRONG TILE — Tap #${gameState.currentStepIndex + 1}`;
         gameState.feedbackColor = "#ec4899";
+      }
+
+      if (
+        !gameState.patternComplete &&
+        pattern.maxMisses &&
+        gameState.levelMisses >= pattern.maxMisses
+      ) {
+        gameState.gameOver = true;
+        gameState.gameStatus = "Game Over";
+        gameState.loseReason = "Too many misses!";
       }
 
       gameState.feedbackTimer = 0.75;
@@ -642,8 +678,14 @@ function drawBlockers() {
 }
 
 function update(deltaTime) {
-  if (!gameState.patternComplete) {
+  if (!gameState.patternComplete && !gameState.gameOver) {
     gameState.elapsedTime += deltaTime;
+    const pattern = getActivePattern();
+    if (pattern.timeLimit && gameState.elapsedTime >= pattern.timeLimit) {
+      gameState.gameOver = true;
+      gameState.gameStatus = "Game Over";
+      gameState.loseReason = "Time's up!";
+    }
   }
 
   for (const blocker of gameState.blockers) {
@@ -685,8 +727,9 @@ function update(deltaTime) {
 }
 
 function drawVictoryOverlay() {
-  if (!gameState.patternComplete) return;
+  if (!gameState.patternComplete && !gameState.gameOver) return;
 
+  const isWin = gameState.patternComplete;
   const isLevel1 = gameState.currentPatternIndex === 0;
   const totalAttempts = gameState.successCount + gameState.missCount;
   const accuracy =
@@ -695,7 +738,7 @@ function drawVictoryOverlay() {
       : 100;
 
   ctx.save();
-  ctx.fillStyle = "rgba(13, 13, 20, 0.78)";
+  ctx.fillStyle = "rgba(13, 13, 20, 0.8)";
   ctx.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
 
   const cardW = 460;
@@ -708,14 +751,18 @@ function drawVictoryOverlay() {
   ctx.fillStyle = "#181828";
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = "#10b981";
+  ctx.strokeStyle = isWin ? "#10b981" : "#ef4444";
   ctx.stroke();
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#10b981";
+  ctx.fillStyle = isWin ? "#10b981" : "#ef4444";
   ctx.font = "800 28px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    isLevel1 ? "LEVEL 1 COMPLETE!" : "PATTERN COMPLETE!",
+    isWin
+      ? isLevel1
+        ? "LEVEL 1 COMPLETE!"
+        : "PATTERN COMPLETE!"
+      : "GAME OVER",
     SCENE_WIDTH / 2,
     cardY + 56
   );
@@ -723,7 +770,7 @@ function drawVictoryOverlay() {
   ctx.fillStyle = "#e2e8f0";
   ctx.font = "500 16px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    "You recreated the target pattern!",
+    isWin ? "You recreated the target pattern!" : gameState.loseReason,
     SCENE_WIDTH / 2,
     cardY + 95
   );
@@ -739,7 +786,9 @@ function drawVictoryOverlay() {
   ctx.fillStyle = "#94a3b8";
   ctx.font = "500 14px system-ui, -apple-system, sans-serif";
   ctx.fillText(
-    "Tap anywhere to continue to the next level",
+    isWin
+      ? "Tap anywhere to continue to the next level"
+      : "Tap anywhere to retry this level",
     SCENE_WIDTH / 2,
     cardY + 174
   );
