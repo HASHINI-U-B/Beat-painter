@@ -64,7 +64,8 @@ const PATTERNS = [
 // Rhythm configuration
 const BPM = 100;
 const BEAT_INTERVAL = 60 / BPM;
-const TIMING_WINDOW = 0.16;
+const PERFECT_WINDOW = 0.08; // +/- 80ms
+const GOOD_WINDOW = 0.16; // +/- 160ms
 
 let audioCtx = null;
 
@@ -78,6 +79,8 @@ const gameState = {
   currentPatternIndex: 0,
   currentStepIndex: 0,
   patternComplete: false,
+  successCount: 0,
+  missCount: 0,
   // Rhythm state
   beatTimer: 0,
   beatCount: 0,
@@ -215,10 +218,18 @@ function getSceneCoordinates(clientX, clientY) {
   };
 }
 
-function isNearBeat() {
+function evaluateBeatTiming() {
   const distanceToNext = BEAT_INTERVAL - gameState.beatTimer;
   const distanceToPrev = gameState.beatTimer;
-  return Math.min(distanceToNext, distanceToPrev) <= TIMING_WINDOW;
+  const minDistance = Math.min(distanceToNext, distanceToPrev);
+
+  if (minDistance <= PERFECT_WINDOW) {
+    return { onBeat: true, accuracy: "PERFECT" };
+  }
+  if (minDistance <= GOOD_WINDOW) {
+    return { onBeat: true, accuracy: "GOOD" };
+  }
+  return { onBeat: false, accuracy: "MISS" };
 }
 
 function handlePointerDown(event) {
@@ -241,30 +252,34 @@ function handlePointerDown(event) {
     const insideY = y >= tile.y && y <= tile.y + tile.size;
 
     if (insideX && insideY) {
-      const onBeat = isNearBeat();
+      const timing = evaluateBeatTiming();
       const isCorrectTile =
         expectedStep &&
         tile.row === expectedStep.row &&
         tile.col === expectedStep.col;
 
-      if (onBeat && isCorrectTile) {
+      if (timing.onBeat && isCorrectTile) {
         tile.currentColor = expectedStep.color;
         tile.matched = true;
         gameState.currentStepIndex += 1;
+        gameState.successCount += 1;
         playPaintSound(true);
 
         if (gameState.currentStepIndex >= pattern.sequence.length) {
           gameState.patternComplete = true;
           gameState.feedbackText = "PATTERN COMPLETE! Tap for next";
         } else {
-          gameState.feedbackText = "ON BEAT!";
+          gameState.feedbackText = `${timing.accuracy}!`;
         }
-        gameState.feedbackColor = "#10b981";
-      } else if (!onBeat) {
+        gameState.feedbackColor =
+          timing.accuracy === "PERFECT" ? "#10b981" : "#38bdf8";
+      } else if (!timing.onBeat) {
+        gameState.missCount += 1;
         playPaintSound(false);
-        gameState.feedbackText = "OFF BEAT — Wait for pulse";
-        gameState.feedbackColor = "#f59e0b";
+        gameState.feedbackText = "MISS — Off Beat";
+        gameState.feedbackColor = "#ef4444";
       } else {
+        gameState.missCount += 1;
         playPaintSound(false);
         gameState.feedbackText = `WRONG TILE — Tap #${gameState.currentStepIndex + 1}`;
         gameState.feedbackColor = "#ec4899";
@@ -307,12 +322,12 @@ function drawBeatIndicator() {
   const currentBeatInBar = gameState.beatCount % 4;
   const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
 
-  // Pattern name & step progress
+  // Pattern name & step progress + timing stats
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "600 15px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `${pattern.name}: ${gameState.currentStepIndex} / ${pattern.sequence.length}`,
+    `${pattern.name}: ${gameState.currentStepIndex} / ${pattern.sequence.length}  |  Hits: ${gameState.successCount}  Miss: ${gameState.missCount}`,
     36,
     topY + 4
   );
