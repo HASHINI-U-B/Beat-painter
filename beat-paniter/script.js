@@ -44,7 +44,8 @@ const PATTERNS = [
     bpm: 128,
     perfectWindow: 0.065,
     goodWindow: 0.13,
-    hint: "Level 2 (128 BPM): Faster beats & tighter timing!",
+    hasBlockers: true,
+    hint: "Level 2 (128 BPM): Avoid moving blockers!",
     sequence: [
       { row: 0, col: 1, color: "#38bdf8" },
       { row: 1, col: 2, color: "#a855f7" },
@@ -105,6 +106,7 @@ const gameState = {
   lastTime: 0,
   isRunning: false,
   tiles: [],
+  blockers: [],
   currentPatternIndex: 0,
   currentStepIndex: 0,
   patternComplete: false,
@@ -239,6 +241,21 @@ function loadPattern(patternIndex) {
   gameState.tiles = tiles;
   gameState.currentStepIndex = 0;
   gameState.patternComplete = false;
+
+  if (pattern.hasBlockers) {
+    gameState.blockers = [
+      { row: 1, col: 0, dir: 1, speed: 2.2 },
+      { row: 3, col: 7, dir: -1, speed: 2.6 },
+    ];
+  } else {
+    gameState.blockers = [];
+  }
+}
+
+function isTileBlocked(row, col) {
+  return gameState.blockers.some(
+    (b) => Math.round(b.row) === row && Math.round(b.col) === col
+  );
 }
 
 function getSceneCoordinates(clientX, clientY) {
@@ -303,6 +320,17 @@ function handlePointerDown(event) {
     const insideY = y >= tile.y && y <= tile.y + tile.size;
 
     if (insideX && insideY) {
+      if (isTileBlocked(tile.row, tile.col)) {
+        gameState.missCount += 1;
+        gameState.combo = 0;
+        playPaintSound(false);
+        gameState.feedbackText = "BLOCKED! Wait for obstacle";
+        gameState.feedbackColor = "#ef4444";
+        gameState.feedbackTimer = 0.75;
+        render();
+        break;
+      }
+
       const timing = evaluateBeatTiming();
       const isCorrectTile =
         expectedStep &&
@@ -497,7 +525,53 @@ function drawTileGrid() {
   }
 }
 
+function drawBlockers() {
+  if (gameState.blockers.length === 0) return;
+
+  const { tileSize, gap, cornerRadius } = GRID_CONFIG;
+  const totalWidth = GRID_CONFIG.cols * tileSize + (GRID_CONFIG.cols - 1) * gap;
+  const totalHeight = GRID_CONFIG.rows * tileSize + (GRID_CONFIG.rows - 1) * gap;
+  const startX = (SCENE_WIDTH - totalWidth) / 2;
+  const startY = (SCENE_HEIGHT - totalHeight) / 2 + 20;
+
+  for (const blocker of gameState.blockers) {
+    const x = startX + blocker.col * (tileSize + gap);
+    const y = startY + blocker.row * (tileSize + gap);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, tileSize, tileSize, cornerRadius);
+    ctx.fillStyle = "rgba(239, 68, 68, 0.88)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#fca5a5";
+    ctx.stroke();
+
+    // Hazard X mark
+    const pad = 14;
+    ctx.beginPath();
+    ctx.moveTo(x + pad, y + pad);
+    ctx.lineTo(x + tileSize - pad, y + tileSize - pad);
+    ctx.moveTo(x + tileSize - pad, y + pad);
+    ctx.lineTo(x + pad, y + tileSize - pad);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function update(deltaTime) {
+  for (const blocker of gameState.blockers) {
+    blocker.col += blocker.dir * blocker.speed * deltaTime;
+    if (blocker.col >= GRID_CONFIG.cols - 1) {
+      blocker.col = GRID_CONFIG.cols - 1;
+      blocker.dir = -1;
+    } else if (blocker.col <= 0) {
+      blocker.col = 0;
+      blocker.dir = 1;
+    }
+  }
   const beatInterval = getBeatInterval();
   gameState.beatTimer += deltaTime;
 
@@ -585,6 +659,7 @@ function render() {
   drawBackgroundGrid();
   drawBeatIndicator();
   drawTileGrid();
+  drawBlockers();
   drawVictoryOverlay();
 }
 
