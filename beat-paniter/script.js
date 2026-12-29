@@ -24,10 +24,47 @@ const TILE_COLORS = [
   "#6366f1", // indigo
 ];
 
+// Predefined ordered tile patterns
+const PATTERNS = [
+  {
+    name: "Diagonal Wave",
+    sequence: [
+      { row: 0, col: 0, color: "#38bdf8" },
+      { row: 1, col: 1, color: "#a855f7" },
+      { row: 2, col: 2, color: "#ec4899" },
+      { row: 3, col: 3, color: "#f59e0b" },
+      { row: 4, col: 4, color: "#10b981" },
+      { row: 5, col: 5, color: "#6366f1" },
+    ],
+  },
+  {
+    name: "Crossbeat",
+    sequence: [
+      { row: 2, col: 3, color: "#ec4899" },
+      { row: 2, col: 4, color: "#ec4899" },
+      { row: 3, col: 3, color: "#38bdf8" },
+      { row: 3, col: 4, color: "#38bdf8" },
+      { row: 1, col: 3, color: "#a855f7" },
+      { row: 4, col: 4, color: "#10b981" },
+    ],
+  },
+  {
+    name: "Corner Pulse",
+    sequence: [
+      { row: 0, col: 0, color: "#f59e0b" },
+      { row: 0, col: 7, color: "#38bdf8" },
+      { row: 5, col: 7, color: "#ec4899" },
+      { row: 5, col: 0, color: "#10b981" },
+      { row: 2, col: 3, color: "#a855f7" },
+      { row: 3, col: 4, color: "#6366f1" },
+    ],
+  },
+];
+
 // Rhythm configuration
 const BPM = 100;
-const BEAT_INTERVAL = 60 / BPM; // seconds per beat
-const TIMING_WINDOW = 0.16; // +/- seconds around a beat considered "on beat"
+const BEAT_INTERVAL = 60 / BPM;
+const TIMING_WINDOW = 0.16;
 
 let audioCtx = null;
 
@@ -38,7 +75,8 @@ const gameState = {
   lastTime: 0,
   isRunning: false,
   tiles: [],
-  matchedCount: 0,
+  currentPatternIndex: 0,
+  currentStepIndex: 0,
   patternComplete: false,
   // Rhythm state
   beatTimer: 0,
@@ -83,7 +121,7 @@ function playBeatSound(isAccent) {
   osc.stop(now + 0.1);
 }
 
-function playPaintSound(onBeat) {
+function playPaintSound(success) {
   if (!audioCtx) return;
 
   const now = audioCtx.currentTime;
@@ -91,10 +129,10 @@ function playPaintSound(onBeat) {
   const gain = audioCtx.createGain();
 
   osc.type = "sine";
-  osc.frequency.setValueAtTime(onBeat ? 880 : 240, now);
-  osc.frequency.exponentialRampToValueAtTime(onBeat ? 1174 : 180, now + 0.12);
+  osc.frequency.setValueAtTime(success ? 880 : 220, now);
+  osc.frequency.exponentialRampToValueAtTime(success ? 1174 : 160, now + 0.12);
 
-  gain.gain.setValueAtTime(onBeat ? 0.18 : 0.08, now);
+  gain.gain.setValueAtTime(success ? 0.18 : 0.1, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
 
   osc.connect(gain);
@@ -122,7 +160,6 @@ function configureCanvas() {
   canvas.width = Math.floor(displayWidth * dpr);
   canvas.height = Math.floor(displayHeight * dpr);
 
-  // Map logical scene coordinates (0..SCENE_WIDTH, 0..SCENE_HEIGHT) to physical pixels
   const scaleX = canvas.width / SCENE_WIDTH;
   const scaleY = canvas.height / SCENE_HEIGHT;
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
@@ -130,19 +167,26 @@ function configureCanvas() {
   gameState.scale = displayWidth / SCENE_WIDTH;
 }
 
-function createTileGrid() {
+function loadPattern(patternIndex) {
   const { rows, cols, tileSize, gap } = GRID_CONFIG;
   const totalWidth = cols * tileSize + (cols - 1) * gap;
   const totalHeight = rows * tileSize + (rows - 1) * gap;
   const startX = (SCENE_WIDTH - totalWidth) / 2;
   const startY = (SCENE_HEIGHT - totalHeight) / 2 + 20;
 
+  const pattern = PATTERNS[patternIndex % PATTERNS.length];
   const tiles = [];
+
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const x = startX + col * (tileSize + gap);
       const y = startY + row * (tileSize + gap);
-      const targetColor = TILE_COLORS[(row + col) % TILE_COLORS.length];
+
+      const stepIndex = pattern.sequence.findIndex(
+        (step) => step.row === row && step.col === col
+      );
+      const targetColor =
+        stepIndex !== -1 ? pattern.sequence[stepIndex].color : null;
 
       tiles.push({
         row,
@@ -151,6 +195,7 @@ function createTileGrid() {
         y,
         size: tileSize,
         targetColor,
+        orderNumber: stepIndex !== -1 ? stepIndex + 1 : null,
         currentColor: null,
         matched: false,
       });
@@ -158,7 +203,7 @@ function createTileGrid() {
   }
 
   gameState.tiles = tiles;
-  gameState.matchedCount = 0;
+  gameState.currentStepIndex = 0;
   gameState.patternComplete = false;
 }
 
@@ -180,12 +225,16 @@ function handlePointerDown(event) {
   initAudio();
 
   if (gameState.patternComplete) {
-    createTileGrid();
+    gameState.currentPatternIndex =
+      (gameState.currentPatternIndex + 1) % PATTERNS.length;
+    loadPattern(gameState.currentPatternIndex);
     render();
     return;
   }
 
   const { x, y } = getSceneCoordinates(event.clientX, event.clientY);
+  const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
+  const expectedStep = pattern.sequence[gameState.currentStepIndex];
 
   for (const tile of gameState.tiles) {
     const insideX = x >= tile.x && x <= tile.x + tile.size;
@@ -193,28 +242,35 @@ function handlePointerDown(event) {
 
     if (insideX && insideY) {
       const onBeat = isNearBeat();
-      playPaintSound(onBeat);
+      const isCorrectTile =
+        expectedStep &&
+        tile.row === expectedStep.row &&
+        tile.col === expectedStep.col;
 
-      if (onBeat) {
-        if (!tile.matched) {
-          tile.currentColor = tile.targetColor;
-          tile.matched = true;
-          gameState.matchedCount += 1;
-        }
-        gameState.feedbackText =
-          gameState.matchedCount === gameState.tiles.length
-            ? "PATTERN COMPLETE!"
-            : "ON BEAT!";
-        gameState.feedbackColor = "#10b981";
-        if (gameState.matchedCount === gameState.tiles.length) {
+      if (onBeat && isCorrectTile) {
+        tile.currentColor = expectedStep.color;
+        tile.matched = true;
+        gameState.currentStepIndex += 1;
+        playPaintSound(true);
+
+        if (gameState.currentStepIndex >= pattern.sequence.length) {
           gameState.patternComplete = true;
+          gameState.feedbackText = "PATTERN COMPLETE! Tap for next";
+        } else {
+          gameState.feedbackText = "ON BEAT!";
         }
-      } else {
+        gameState.feedbackColor = "#10b981";
+      } else if (!onBeat) {
+        playPaintSound(false);
         gameState.feedbackText = "OFF BEAT — Wait for pulse";
         gameState.feedbackColor = "#f59e0b";
+      } else {
+        playPaintSound(false);
+        gameState.feedbackText = `WRONG TILE — Tap #${gameState.currentStepIndex + 1}`;
+        gameState.feedbackColor = "#ec4899";
       }
 
-      gameState.feedbackTimer = 0.65;
+      gameState.feedbackTimer = 0.75;
       render();
       break;
     }
@@ -249,13 +305,14 @@ function drawBeatIndicator() {
   const centerX = SCENE_WIDTH / 2;
   const topY = 36;
   const currentBeatInBar = gameState.beatCount % 4;
+  const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
 
-  // Pattern progress counter
+  // Pattern name & step progress
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "600 15px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `Painted: ${gameState.matchedCount} / ${gameState.tiles.length}`,
+    `${pattern.name}: ${gameState.currentStepIndex} / ${pattern.sequence.length}`,
     36,
     topY + 4
   );
@@ -303,11 +360,19 @@ function drawBeatIndicator() {
 
 function drawTileGrid() {
   const radius = GRID_CONFIG.cornerRadius;
+  const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
+  const nextStep = pattern.sequence[gameState.currentStepIndex];
 
   for (const tile of gameState.tiles) {
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(tile.x, tile.y, tile.size, tile.size, radius);
+
+    const isNextTarget =
+      !gameState.patternComplete &&
+      nextStep &&
+      tile.row === nextStep.row &&
+      tile.col === nextStep.col;
 
     if (tile.matched) {
       ctx.fillStyle = tile.currentColor;
@@ -317,24 +382,33 @@ function drawTileGrid() {
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
+    } else if (tile.targetColor) {
+      ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = tile.targetColor;
+      ctx.lineWidth = isNextTarget ? 3 : 2;
+      ctx.strokeStyle = isNextTarget ? "#ffffff" : tile.targetColor;
+      if (isNextTarget) {
+        ctx.shadowColor = tile.targetColor;
+        ctx.shadowBlur = 10 + gameState.beatPulse * 10;
+      }
       ctx.stroke();
 
-      // Target color guide dot in the center of unpainted tiles
-      ctx.beginPath();
-      ctx.arc(
-        tile.x + tile.size / 2,
-        tile.y + tile.size / 2,
-        7,
-        0,
-        Math.PI * 2
-      );
+      // Order number inside target tiles
       ctx.fillStyle = tile.targetColor;
+      ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        String(tile.orderNumber),
+        tile.x + tile.size / 2,
+        tile.y + tile.size / 2
+      );
+    } else {
+      ctx.fillStyle = "rgba(20, 26, 40, 0.65)";
       ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -382,7 +456,7 @@ function gameLoop(timestamp) {
 
 function initGame() {
   configureCanvas();
-  createTileGrid();
+  loadPattern(gameState.currentPatternIndex);
 
   canvas.addEventListener("pointerdown", handlePointerDown);
   window.addEventListener("resize", () => {
