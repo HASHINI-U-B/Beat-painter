@@ -254,6 +254,16 @@ function evaluateBeatTiming() {
   return { onBeat: false, accuracy: "MISS" };
 }
 
+function checkPatternCompletion() {
+  const pattern = getActivePattern();
+  return pattern.sequence.every((step) => {
+    const tile = gameState.tiles.find(
+      (t) => t.row === step.row && t.col === step.col
+    );
+    return tile && tile.matched && tile.currentColor === step.color;
+  });
+}
+
 function handlePointerDown(event) {
   initAudio();
 
@@ -293,10 +303,10 @@ function handlePointerDown(event) {
 
         playPaintSound(true);
 
-        if (gameState.currentStepIndex >= pattern.sequence.length) {
+        if (checkPatternCompletion()) {
           earned += 250;
           gameState.patternComplete = true;
-          gameState.feedbackText = `PATTERN COMPLETE! +${earned}`;
+          gameState.feedbackText = `VICTORY! +${earned}`;
         } else {
           gameState.feedbackText = `${timing.accuracy}! +${earned}`;
         }
@@ -490,10 +500,73 @@ function update(deltaTime) {
   }
 }
 
+function drawVictoryOverlay() {
+  if (!gameState.patternComplete) return;
+
+  const isLevel1 = gameState.currentPatternIndex === 0;
+  const totalAttempts = gameState.successCount + gameState.missCount;
+  const accuracy =
+    totalAttempts > 0
+      ? Math.round((gameState.successCount / totalAttempts) * 100)
+      : 100;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(13, 13, 20, 0.78)";
+  ctx.fillRect(0, 0, SCENE_WIDTH, SCENE_HEIGHT);
+
+  const cardW = 460;
+  const cardH = 210;
+  const cardX = (SCENE_WIDTH - cardW) / 2;
+  const cardY = (SCENE_HEIGHT - cardH) / 2;
+
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+  ctx.fillStyle = "#181828";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#10b981";
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#10b981";
+  ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    isLevel1 ? "LEVEL 1 COMPLETE!" : "PATTERN COMPLETE!",
+    SCENE_WIDTH / 2,
+    cardY + 56
+  );
+
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "500 16px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    "You recreated the target pattern!",
+    SCENE_WIDTH / 2,
+    cardY + 95
+  );
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "600 16px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    `Score: ${gameState.score}   |   Accuracy: ${accuracy}%`,
+    SCENE_WIDTH / 2,
+    cardY + 132
+  );
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    "Tap anywhere to continue to the next level",
+    SCENE_WIDTH / 2,
+    cardY + 174
+  );
+  ctx.restore();
+}
+
 function render() {
   drawBackgroundGrid();
   drawBeatIndicator();
   drawTileGrid();
+  drawVictoryOverlay();
 }
 
 function gameLoop(timestamp) {
