@@ -119,6 +119,8 @@ const gameState = {
   lastCollisionTimer: 0,
   score: 0,
   combo: 0,
+  elapsedTime: 0,
+  gameStatus: "Playing",
   // Rhythm state
   beatTimer: 0,
   beatCount: 0,
@@ -246,6 +248,8 @@ function loadPattern(patternIndex) {
   gameState.tiles = tiles;
   gameState.currentStepIndex = 0;
   gameState.patternComplete = false;
+  gameState.elapsedTime = 0;
+  gameState.gameStatus = "Playing";
 
   if (pattern.hasBlockers) {
     gameState.blockers = [
@@ -396,8 +400,10 @@ function handlePointerDown(event) {
         if (checkPatternCompletion()) {
           earned += 250;
           gameState.patternComplete = true;
+          gameState.gameStatus = "Complete";
           gameState.feedbackText = `VICTORY! +${earned}`;
         } else {
+          gameState.gameStatus = "Playing";
           gameState.feedbackText = `${timing.accuracy}! +${earned}`;
         }
         gameState.score += earned;
@@ -462,24 +468,41 @@ function drawBackgroundGrid() {
   }
 }
 
+function formatTime(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function drawBeatIndicator() {
   const centerX = SCENE_WIDTH / 2;
-  const topY = 36;
+  const topY = 28;
   const currentBeatInBar = gameState.beatCount % 4;
-  const pattern = PATTERNS[gameState.currentPatternIndex % PATTERNS.length];
+  const pattern = getActivePattern();
+  const levelNum = gameState.currentPatternIndex + 1;
+  const correctCount = gameState.currentStepIndex;
+  const remainingCount = Math.max(0, pattern.sequence.length - correctCount);
 
-  // Score, combo & pattern progress HUD
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+  // Left HUD: Level, Score, Timer
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "600 14px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `Score: ${gameState.score}  |  Combo: ${gameState.combo}x  |  Hits: ${gameState.successCount}`,
-    36,
-    topY + 4
+    `Level: ${levelNum}  |  Score: ${gameState.score}  |  Time: ${formatTime(gameState.elapsedTime)}`,
+    28,
+    topY
   );
 
-  // 4-beat measure dots
-  const dotSpacing = 28;
+  // Right HUD: Correct, Remaining, Status
+  ctx.textAlign = "right";
+  ctx.fillText(
+    `Correct: ${correctCount}  |  Remaining: ${remainingCount}  |  Status: ${gameState.gameStatus}`,
+    SCENE_WIDTH - 28,
+    topY
+  );
+
+  // Center HUD: 4-beat measure dots
+  const dotSpacing = 26;
   const startDotX = centerX - (3 * dotSpacing) / 2;
 
   for (let i = 0; i < 4; i++) {
@@ -502,10 +525,10 @@ function drawBeatIndicator() {
   const progress = gameState.beatTimer / getBeatInterval();
 
   ctx.fillStyle = "rgba(148, 163, 184, 0.2)";
-  ctx.fillRect(centerX - barWidth / 2, topY + 18, barWidth, barHeight);
+  ctx.fillRect(centerX - barWidth / 2, topY + 16, barWidth, barHeight);
 
   ctx.fillStyle = "#38bdf8";
-  ctx.fillRect(centerX - barWidth / 2, topY + 18, barWidth * progress, barHeight);
+  ctx.fillRect(centerX - barWidth / 2, topY + 16, barWidth * progress, barHeight);
 
   // Training / level hint
   ctx.fillStyle = "#94a3b8";
@@ -518,9 +541,9 @@ function drawBeatIndicator() {
     ctx.save();
     ctx.globalAlpha = Math.min(1, gameState.feedbackTimer * 2);
     ctx.fillStyle = gameState.feedbackColor;
-    ctx.font = "700 16px system-ui, -apple-system, sans-serif";
+    ctx.font = "700 15px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "right";
-    ctx.fillText(gameState.feedbackText, SCENE_WIDTH - 36, topY + 5);
+    ctx.fillText(gameState.feedbackText, SCENE_WIDTH - 28, topY + 24);
     ctx.restore();
   }
 }
@@ -619,6 +642,10 @@ function drawBlockers() {
 }
 
 function update(deltaTime) {
+  if (!gameState.patternComplete) {
+    gameState.elapsedTime += deltaTime;
+  }
+
   for (const blocker of gameState.blockers) {
     blocker.col += blocker.dir * blocker.speed * deltaTime;
     if (blocker.col >= GRID_CONFIG.cols - 1) {
