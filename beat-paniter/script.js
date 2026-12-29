@@ -1,5 +1,9 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+const restartBtn = document.getElementById("restartBtn");
 
 // Logical scene dimensions (16:9 coordinate system)
 const SCENE_WIDTH = 960;
@@ -114,6 +118,8 @@ const gameState = {
   scale: 1,
   lastTime: 0,
   isRunning: false,
+  isPaused: true,
+  hasStarted: false,
   tiles: [],
   blockers: [],
   currentPatternIndex: 0,
@@ -192,6 +198,53 @@ function playPaintSound(success) {
 
   osc.start(now);
   osc.stop(now + 0.14);
+}
+
+function playBackgroundBass(beatIndex) {
+  if (!audioCtx) return;
+
+  const bassNotes = [110, 110, 130.81, 146.83]; // A2, A2, C3, D3
+  const freq = bassNotes[beatIndex % bassNotes.length];
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.24);
+}
+
+function playCompletionSound(isWin) {
+  if (!audioCtx) return;
+
+  const notes = isWin ? [523.25, 659.25, 783.99, 1046.5] : [330, 261.63, 196];
+  const now = audioCtx.currentTime;
+
+  notes.forEach((freq, idx) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const start = now + idx * 0.09;
+
+    osc.type = isWin ? "sine" : "sawtooth";
+    osc.frequency.setValueAtTime(freq, start);
+
+    gain.gain.setValueAtTime(0.14, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(start);
+    osc.stop(start + 0.2);
+  });
 }
 
 function configureCanvas() {
@@ -358,6 +411,7 @@ function checkPatternCompletion() {
 }
 
 function handlePointerDown(event) {
+  if (gameState.isPaused || !gameState.hasStarted) return;
   initAudio();
 
   if (gameState.gameOver) {
@@ -426,6 +480,7 @@ function handlePointerDown(event) {
           gameState.patternComplete = true;
           gameState.gameStatus = "Complete";
           gameState.feedbackText = `VICTORY! +${earned}`;
+          playCompletionSound(true);
         } else {
           gameState.gameStatus = "Playing";
           gameState.feedbackText = `${timing.accuracy}! +${earned}`;
@@ -678,6 +733,8 @@ function drawBlockers() {
 }
 
 function update(deltaTime) {
+  if (gameState.isPaused || !gameState.hasStarted) return;
+
   if (!gameState.patternComplete && !gameState.gameOver) {
     gameState.elapsedTime += deltaTime;
     const pattern = getActivePattern();
@@ -685,6 +742,7 @@ function update(deltaTime) {
       gameState.gameOver = true;
       gameState.gameStatus = "Game Over";
       gameState.loseReason = "Time's up!";
+      playCompletionSound(false);
     }
   }
 
@@ -708,6 +766,7 @@ function update(deltaTime) {
 
     const isAccent = gameState.beatCount % 4 === 0;
     playBeatSound(isAccent);
+    playBackgroundBass(gameState.beatCount);
   }
 
   if (gameState.beatPulse > 0) {
@@ -815,11 +874,68 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+function syncControlButtons() {
+  startBtn.disabled = gameState.hasStarted;
+  pauseBtn.disabled = !gameState.hasStarted || gameState.isPaused;
+  resumeBtn.disabled = !gameState.hasStarted || !gameState.isPaused;
+}
+
+function startGame() {
+  initAudio();
+  gameState.hasStarted = true;
+  gameState.isPaused = false;
+  gameState.gameStatus = "Playing";
+  syncControlButtons();
+}
+
+function pauseGame() {
+  if (!gameState.hasStarted || gameState.isPaused) return;
+  gameState.isPaused = true;
+  gameState.gameStatus = "Paused";
+  if (audioCtx && audioCtx.state === "running") {
+    audioCtx.suspend();
+  }
+  syncControlButtons();
+  render();
+}
+
+function resumeGame() {
+  if (!gameState.hasStarted || !gameState.isPaused) return;
+  gameState.isPaused = false;
+  gameState.gameStatus = gameState.patternComplete ? "Complete" : "Playing";
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  syncControlButtons();
+}
+
+function restartGame() {
+  initAudio();
+  gameState.score = 0;
+  gameState.combo = 0;
+  gameState.successCount = 0;
+  gameState.missCount = 0;
+  gameState.collisionCount = 0;
+  gameState.currentPatternIndex = 0;
+  gameState.hasStarted = true;
+  gameState.isPaused = false;
+  loadPattern(0);
+  syncControlButtons();
+  render();
+}
+
 function initGame() {
   configureCanvas();
   loadPattern(gameState.currentPatternIndex);
+  gameState.gameStatus = "Ready";
+  syncControlButtons();
 
   canvas.addEventListener("pointerdown", handlePointerDown);
+  startBtn.addEventListener("click", startGame);
+  pauseBtn.addEventListener("click", pauseGame);
+  resumeBtn.addEventListener("click", resumeGame);
+  restartBtn.addEventListener("click", restartGame);
+
   window.addEventListener("resize", () => {
     configureCanvas();
     render();

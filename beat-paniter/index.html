@@ -7,29 +7,15 @@
   <link rel="stylesheet" href="styele.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="game-header">
-      <h1 class="game-title">BEAT PAINTER</h1>
-      <p class="game-subtitle">Paint the rhythm. Ride the beat.</p>
-    </header>
-
-    <main class="game-stage" id="gameStage">
-      <canvas id="gameCanvas"></canvas>
-      <div class="start-overlay" id="startOverlay">
-        <button class="start-btn" id="startBtn" type="button">Start Game</button>
-      </div>
-    </main>
-
-    <section class="instructions" aria-label="Game Instructions">
-      <h2>How to Play</h2>
-      <ul>
-        <li>Click <strong>Start Game</strong> to begin the rhythm canvas.</li>
-        <li>Listen to the beat and paint strokes on the canvas in time with the pulse.</li>
-        <li>Chain accurate hits to build combos and light up the stage.</li>
-      </ul>
-    </section>
+  <div class="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+    <div class="controls-bar" role="group" aria-label="Game Controls">
+      <button class="ctrl-btn primary" id="startBtn" type="button">Start</button>
+      <button class="ctrl-btn" id="pauseBtn" type="button" disabled>Pause</button>
+      <button class="ctrl-btn" id="resumeBtn" type="button" disabled>Resume</button>
+      <button class="ctrl-btn danger" id="restartBtn" type="button">Restart</button>
+    </div>
   </div>
-
   <script src="script.js"></script>
 </body>
 </html>
