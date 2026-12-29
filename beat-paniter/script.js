@@ -1,5 +1,8 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const gameStage = document.getElementById("gameStage");
+const startOverlay = document.getElementById("startOverlay");
+const startBtn = document.getElementById("startBtn");
 
 const gameState = {
   width: 0,
@@ -10,8 +13,9 @@ const gameState = {
 
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const rect = gameStage.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
 
   canvas.width = Math.floor(width * dpr);
   canvas.height = Math.floor(height * dpr);
@@ -33,15 +37,17 @@ function render() {
   ctx.fillStyle = "#12121c";
   ctx.fillRect(0, 0, gameState.width, gameState.height);
 
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(
-    "Beat Painter — Canvas Initialized",
-    gameState.width / 2,
-    gameState.height / 2
-  );
+  if (gameState.isRunning) {
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      "Beat Painter — Game Running",
+      gameState.width / 2,
+      gameState.height / 2
+    );
+  }
 }
 
 function gameLoop(timestamp) {
@@ -56,13 +62,22 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
-function initGame() {
-  resizeCanvas();
-  window.addEventListener("resize", resizeCanvas);
-
+function startGame() {
+  if (gameState.isRunning) return;
+  startOverlay.classList.add("hidden");
   gameState.isRunning = true;
   gameState.lastTime = performance.now();
   requestAnimationFrame(gameLoop);
+}
+
+function initGame() {
+  resizeCanvas();
+  render();
+  window.addEventListener("resize", () => {
+    resizeCanvas();
+    render();
+  });
+  startBtn.addEventListener("click", startGame);
 }
 
 initGame();
