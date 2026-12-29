@@ -41,11 +41,12 @@ const PATTERNS = [
   },
   {
     name: "Level 2: Speed Matrix",
-    bpm: 128,
-    perfectWindow: 0.065,
-    goodWindow: 0.13,
+    bpm: 136,
+    perfectWindow: 0.05,
+    goodWindow: 0.1,
     hasBlockers: true,
-    hint: "Level 2 (128 BPM): Avoid moving blockers!",
+    requireRhythm: true,
+    hint: "Level 2 (136 BPM): Tight timing! Maintain rhythm or lose a step.",
     sequence: [
       { row: 0, col: 1, color: "#38bdf8" },
       { row: 1, col: 2, color: "#a855f7" },
@@ -57,6 +58,8 @@ const PATTERNS = [
       { row: 2, col: 6, color: "#ec4899" },
       { row: 1, col: 5, color: "#a855f7" },
       { row: 0, col: 6, color: "#38bdf8" },
+      { row: 5, col: 0, color: "#10b981" },
+      { row: 5, col: 7, color: "#ec4899" },
     ],
   },
   {
@@ -364,7 +367,21 @@ function handlePointerDown(event) {
         gameState.missCount += 1;
         gameState.combo = 0;
         playPaintSound(false);
-        gameState.feedbackText = "MISS — Off Beat";
+
+        if (pattern.requireRhythm && gameState.currentStepIndex > 0) {
+          gameState.currentStepIndex -= 1;
+          const prevStep = pattern.sequence[gameState.currentStepIndex];
+          const prevTile = gameState.tiles.find(
+            (t) => t.row === prevStep.row && t.col === prevStep.col
+          );
+          if (prevTile) {
+            prevTile.matched = false;
+            prevTile.currentColor = null;
+          }
+          gameState.feedbackText = "RHYTHM LOST! -1 Step";
+        } else {
+          gameState.feedbackText = "MISS — Off Beat";
+        }
         gameState.feedbackColor = "#ef4444";
       } else {
         gameState.missCount += 1;
